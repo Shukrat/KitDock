@@ -14,6 +14,8 @@ A kit can register an optional `Park(on)` function to hide or show its pinned sl
 
 From v29 (with Kit Core v40) a kit in a tuck box opens and closes in combat where it sits. Kit Dock keeps where each boxed kit's buttons go in the box's row, as it was last laid out with no kit from the box open (`D.BoxSpots(key)`, offsets from the kit button), lists the other kits in a kit's box (`D.BoxMates(key)`), and catches the box up when a kit opens or closes in a fight (`D.CombatBox(key)`): the other kits go quiet, the box's kit icons, dividers and the kits' own frames in the row hide while it's open, and the open kit gets its glow. The box itself still only moves out of combat.
 
+From v30 a fight starting lets go of whatever is being dragged (a kit, the pin or a box), right where it is (`D.FinishDrags`). Before, a kit or the pin still held as a fight started stayed stuck to the mouse until a reload.
+
 ## How the kits use it
 
 Each kit's `.pkgmeta` pulls this repository into `Libs/KitDock` when a release is built, pinned to a tag:

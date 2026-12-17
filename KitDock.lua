@@ -52,7 +52,7 @@ local addonName, ns = ...
 -- the box up when one opens or closes in a fight (D.CombatBox).
 ---------------------------------------------------------------------------
 
-local VERSION = 29
+local VERSION = 30
 local D = _G.KitDock
 if D and (D.version or 0) >= VERSION then
     ns.Dock = D
@@ -349,7 +349,10 @@ local function Pin()
         self:StartMoving()
         D.PinDragStart()
     end)
+    -- (not in combat: the pin is secure, and a fight starting has already let
+    -- go of it, see D.FinishDrags)
     p:SetScript("OnDragStop", function(self)
+        if InCombatLockdown() or not D.pinDrag then return end
         self:StopMovingOrSizing()
         if not D.PinDragStop() then
             SavePin()
@@ -3384,10 +3387,30 @@ local function PinHidesInCombat()
     return true
 end
 
+-- (v30) Let go of whatever is being dragged: a kit, the pin or a box. Kit
+-- buttons and the pin are secure, so in combat an addon can't stop them
+-- moving: one still held as a fight starts would stay stuck to the mouse,
+-- under every click, until a reload.
+function D.FinishDrags()
+    if InCombatLockdown() then return end
+    local function Safe(f, ...)
+        local ok, err = pcall(f, ...)
+        local h = not ok and geterrorhandler and geterrorhandler()
+        if h then h(err) end
+    end
+    if D.dragging then Safe(D.DragStop, D.dragging.key) end
+    local pinStop = D.pinDrag and D.pin and D.pin:GetScript("OnDragStop")
+    if pinStop then Safe(pinStop, D.pin) end
+    for _, f in ipairs(D.boxFrames) do
+        if f.dragging then Safe(BoxDrop, f) end
+    end
+end
+
 local watcher = CreateFrame("Frame")
 watcher:RegisterEvent("PLAYER_REGEN_DISABLED")
 watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
 watcher:SetScript("OnEvent", function(_, event)
+    D.FinishDrags() -- (as a fight starts, the last moment it's allowed; and as it ends)
     if event == "PLAYER_REGEN_DISABLED" then
         for kit in pairs(tweens) do StopTween(kit) end
         if D.pin and PinHidesInCombat() then
