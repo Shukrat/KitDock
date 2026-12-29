@@ -50,9 +50,13 @@ local addonName, ns = ...
 -- too, where it sits in the box. The dock keeps where each kit's buttons
 -- go in the box's row (D.BoxSpots) for the kit's secure code, and catches
 -- the box up when one opens or closes in a fight (D.CombatBox).
+--
+-- From v31 where everything sits (the pin, the kits on it, the screen edges
+-- and the boxes) is each character's own. Before, it was shared by the
+-- account. See DB.
 ---------------------------------------------------------------------------
 
-local VERSION = 30
+local VERSION = 31
 local D = _G.KitDock
 if D and (D.version or 0) >= VERSION then
     ns.Dock = D
@@ -125,16 +129,76 @@ local SEP_PAD = 7        -- either side of the rule between two kits' blocks
 local PARK_SLIDE = 0.18  -- seconds to slide
 local PARK_LINGER = 0.35 -- seconds the mouse has to be away before it tucks again
 
-local function DB()
+-- Saved for the account: the shared minimap button, and chars: each
+-- character's layout by "Name-Realm" (see DB). Every kit's .toc saves this
+-- same table, and as they load each one's copy replaces the last one's. A kit
+-- that's switched off on some characters has an old copy, so when a copy
+-- comes in, any character's layout that was newer in the one before it (at:
+-- when it was last saved) is carried over.
+local function SharedDB()
     KitDockDB = KitDockDB or {}
-    local db = KitDockDB
+    local db, was = KitDockDB, D.sharedDB
+    if db ~= was then
+        if type(db.chars) ~= "table" then db.chars = {} end
+        for who, c in pairs(was and was.chars or {}) do
+            local now = db.chars[who]
+            if not now or (now.at or 0) < (c.at or 0) then db.chars[who] = c end
+        end
+        D.sharedDB = db
+    end
+    return db
+end
+D.SharedDB = SharedDB
+
+local function Who()
+    if D.who then return D.who end
+    local name, realm = UnitName and UnitName("player"), GetRealmName and GetRealmName()
+    if not name or name == "" or name == UNKNOWNOBJECT then return "?" end -- (too early to say)
+    D.who = name .. "-" .. (realm or "")
+    return D.who
+end
+
+-- This character's layout: which kits are on the pin and where it is, the
+-- screen edges and the boxes. Before v31 the account had one, kept at the top
+-- of KitDockDB. That stays as it was, and each character already played with
+-- a kit starts from it, once; a new one starts afresh (D.newChar, from Kit
+-- Core v49).
+local LAYOUT = { "docked", "order", "triUp", "two", "pin", "edges", "boxes", "parked", "box" }
+local function Copy(v)
+    if type(v) ~= "table" then return v end
+    local t = {}
+    for k, x in pairs(v) do t[k] = Copy(x) end
+    return t
+end
+local function DB()
+    local all, who = SharedDB(), Who()
+    local db = all.chars[who]
+    if type(db) ~= "table" then
+        db = {}
+        if not D.newChar then
+            for _, k in ipairs(LAYOUT) do db[k] = Copy(all[k]) end
+        end
+        all.chars[who] = db
+    end
     db.docked = db.docked or {}
     db.order = db.order or { "fak", "ck", "fk" }
     if db.triUp == nil then db.triUp = true end
     db.two = db.two or 0
     return db
 end
-D.DB = DB -- the kits' settings panels bind their docking options to it
+D.DB = DB
+
+local saver = CreateFrame("Frame")
+saver:RegisterEvent("ADDON_LOADED")
+saver:RegisterEvent("PLAYER_LOGOUT")
+saver:SetScript("OnEvent", function(_, event)
+    if event == "ADDON_LOADED" then
+        SharedDB() -- (a kit's copy may have just come in)
+    else
+        SharedDB().chars["?"] = nil
+        if D.who then DB().at = time() end
+    end
+end)
 
 local function InList(list, v)
     for i, x in ipairs(list) do if x == v then return i end end
@@ -3208,7 +3272,7 @@ local mmButton, menu
 -- From v26 the shared button is a LibDataBroker launcher ("KitDock") shown
 -- by LibDBIcon, so square minimaps and button-bag addons handle it. The
 -- libraries come with Kit Core (Libs\KitCore\Libs\Libs.xml in each kit's
--- .toc). Its spot is DB().minimapIcon; before v26 it was DB().minimapAngle.
+-- .toc). Its spot is SharedDB().minimapIcon; before v26 it was minimapAngle.
 local function MinimapLibs()
     if not LibStub then return end
     return LibStub("LibDataBroker-1.1", true), LibStub("LibDBIcon-1.0", true)
@@ -3342,7 +3406,7 @@ function D.SetupMinimap()
     end
     local ldb, dbi = MinimapLibs()
     if not (ldb and dbi and Minimap) then return end -- libraries missing: no shared button
-    local db = DB()
+    local db = SharedDB()
     if type(db.minimapIcon) ~= "table" then
         db.minimapIcon = { minimapPos = (db.minimapAngle or 225) % 360 } -- the spot from before v26
     end

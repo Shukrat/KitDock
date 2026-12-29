@@ -16,6 +16,8 @@ From v29 (with Kit Core v40) a kit in a tuck box opens and closes in combat wher
 
 From v30 a fight starting lets go of whatever is being dragged (a kit, the pin or a box), right where it is (`D.FinishDrags`). Before, a kit or the pin still held as a fight started stayed stuck to the mouse until a reload.
 
+From v31 where everything sits (the pin and the kits on it, the screen edges, the tuck boxes) is saved per character, in `KitDockDB.chars["Name-Realm"]`. Before, the account had one layout, so a box made on one character was there on all of them. Each character already played with a kit starts from that shared layout, once; a new character starts afresh (with Kit Core v49). `D.DB()` is the character's layout; `D.SharedDB()` is what's still the account's (the shared minimap button). Every kit saves its own copy of `KitDockDB`, and a kit switched off on some characters has an old one, so as the copies load each character's newest layout is kept.
+
 ## How the kits use it
 
 Each kit's `.pkgmeta` pulls this repository into `Libs/KitDock` when a release is built, pinned to a tag:
