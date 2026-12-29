@@ -130,7 +130,7 @@ local PARK_SLIDE = 0.18  -- seconds to slide
 local PARK_LINGER = 0.35 -- seconds the mouse has to be away before it tucks again
 
 -- Saved for the account: the shared minimap button, and chars: each
--- character's layout by "Name-Realm" (see DB). Every kit's .toc saves this
+-- character's layout (see Who and DB). Every kit's .toc saves this
 -- same table, and as they load each one's copy replaces the last one's. A kit
 -- that's switched off on some characters has an old copy, so when a copy
 -- comes in, any character's layout that was newer in the one before it (at:
@@ -150,19 +150,25 @@ local function SharedDB()
 end
 D.SharedDB = SharedDB
 
+-- Which character this is. Not by name: on Forever UnitName gives only the
+-- first name and there's no realm, so "Shuk Lock" and "Shuk Bank" look the
+-- same. Each kit keeps the answer in its own per-character settings and hands
+-- it back as it loads (Kit Core v50 sets D.who), so it holds even where the
+-- game hides the GUID. Asked from PLAYER_LOGIN on.
 local function Who()
     if D.who then return D.who end
-    local name, realm = UnitName and UnitName("player"), GetRealmName and GetRealmName()
-    if not name or name == "" or name == UNKNOWNOBJECT then return "?" end -- (too early to say)
-    D.who = name .. "-" .. (realm or "")
+    local id = UnitGUID and UnitGUID("player")
+    if id and issecretvalue and issecretvalue(id) then id = nil end
+    D.who = id or ("new-%d-%d"):format(time(), math.random(1, 1e6))
     return D.who
 end
+D.Who = Who
 
 -- This character's layout: which kits are on the pin and where it is, the
 -- screen edges and the boxes. Before v31 the account had one, kept at the top
 -- of KitDockDB. That stays as it was, and each character already played with
 -- a kit starts from it, once; a new one starts afresh (D.newChar, from Kit
--- Core v49).
+-- Core v50).
 local LAYOUT = { "docked", "order", "triUp", "two", "pin", "edges", "boxes", "parked", "box" }
 local function Copy(v)
     if type(v) ~= "table" then return v end
@@ -195,7 +201,6 @@ saver:SetScript("OnEvent", function(_, event)
     if event == "ADDON_LOADED" then
         SharedDB() -- (a kit's copy may have just come in)
     else
-        SharedDB().chars["?"] = nil
         if D.who then DB().at = time() end
     end
 end)
